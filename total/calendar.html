@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>정기검증 위젯 달력</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      padding: 6px;
+      background: #ffffff;
+      color: #222;
+    }
+
+    /* 상단 컴팩트 컨트롤 바 */
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      padding: 2px 4px;
+    }
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .nav-btn {
+      padding: 3px 8px;
+      font-size: 13px;
+      font-weight: bold;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #f8f9fa;
+      cursor: pointer;
+    }
+    .nav-btn:active { background: #e2e6ea; }
+    select {
+      padding: 3px 4px;
+      font-size: 13px;
+      font-weight: bold;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+    }
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #statusText {
+      font-size: 11px;
+      color: #666;
+    }
+    .refresh-btn {
+      padding: 3px 7px;
+      font-size: 11px;
+      border: 1px solid #4CAF50;
+      border-radius: 4px;
+      background: #e8f5e9;
+      color: #2e7d32;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    /* 7열 달력 그리드 */
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      border-top: 1px solid #bbb;
+      border-left: 1px solid #bbb;
+    }
+    .day-header {
+      background: #f1f3f5;
+      text-align: center;
+      font-weight: bold;
+      font-size: 11px;
+      padding: 4px 0;
+      border-right: 1px solid #bbb;
+      border-bottom: 1px solid #bbb;
+    }
+    .day-header.sun { color: #d32f2f; background: #ffecec; }
+    .day-header.sat { color: #1976d2; background: #e9f2ff; }
+
+    /* 날짜 셀 */
+    .day-cell {
+      min-height: 68px;
+      padding: 3px;
+      border-right: 1px solid #bbb;
+      border-bottom: 1px solid #bbb;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #fff;
+    }
+    .day-cell.empty { background: #f9f9f9; }
+    .day-cell.sun { background: #fff9f9; }
+    .day-cell.sat { background: #f7faff; }
+    .day-cell.today {
+      outline: 2px solid #4CAF50;
+      outline-offset: -2px;
+      background: #f1f8e9;
+    }
+
+    .date-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3px;
+    }
+    .date-num {
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .sun .date-num { color: #d32f2f; }
+    .sat .date-num { color: #1976d2; }
+
+    /* 7개 항목 배지 영역 */
+    .badges {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr); /* 윗줄 4개, 아랫줄 3개 정돈 */
+      gap: 2px;
+    }
+    .badge {
+      font-size: 10px;
+      padding: 2px 0;
+      text-align: center;
+      border-radius: 3px;
+      cursor: pointer;
+      border: 1px solid #dcdcdc;
+      background: #f5f5f5;
+      color: #777;
+      line-height: 1.1;
+      user-select: none;
+    }
+    /* 완료(O) 상태일 때 초록색 강조 */
+    .badge.done {
+      background: #4CAF50;
+      color: #ffffff;
+      border-color: #388E3C;
+      font-weight: bold;
+    }
+
+    /* 태블릿 등 가로 화면이 넓은 경우 전체 단어 표시 */
+    @media (min-width: 768px) {
+      .day-cell { min-height: 95px; padding: 5px; }
+      .date-num { font-size: 13px; }
+      .badge { font-size: 11px; padding: 3px 2px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <div class="nav-group">
+      <button class="nav-btn" id="prevBtn">&lt;</button>
+      <select id="monthSelector"></select>
+      <button class="nav-btn" id="nextBtn">&gt;</button>
+    </div>
+    <div class="status-group">
+      <span id="statusText">대기</span>
+      <button class="refresh-btn" id="refreshBtn">새로고침</button>
+    </div>
+  </div>
+
+  <div class="calendar-grid" id="calendarGrid"></div>
+
+<script>
+  // ============================
+  //   1) URL 설정
+  // ============================
+  const BASE_URL = "https://script.google.com/macros/s/AKfycby4Vh7qLiF_o9gehmwqApFfi4bZMCk_0kf5jm7po4BaaElKch181WbwNFVNR9UY58pB9A/exec";
+
+  // ★ 중요: 실제 사용 중인 사이트의 기본 도메인 주소를 아래에 입력해 주세요.
+  // 예: "https://아이디.github.io"
+  const SITE_ORIGIN = window.location.origin.startsWith("http") 
+    ? window.location.origin 
+    : "https://여기에_실제_도메인_입력";
+
+  const FORM_URLS = {
+    "위생": `${SITE_ORIGIN}/my-webform/wash/form_wash.html`,
+    "건면": `${SITE_ORIGIN}/my-webform/noodle/form_noodle.html`,
+    "생면": `${SITE_ORIGIN}/my-webform/wnoodle/form_Wnoodle.html`,
+    "금속": `${SITE_ORIGIN}/my-webform/magnet/form_magnet.html`,
+    "입고": `${SITE_ORIGIN}/my-webform/input/form_input.html`,
+    "방재": `${SITE_ORIGIN}/my-webform/bug/form.html`,
+    "급수": `${SITE_ORIGIN}/my-webform/water/form_water.html`
+  };
+
+  const HEADERS = ["위생", "건면", "생면", "금속", "입고", "방재", "급수"];
+  const monthSel = document.getElementById("monthSelector");
+  const statusText = document.getElementById("statusText");
+
+  // ============================
+  //   2) 초기화 및 이벤트
+  // ============================
+  function init() {
+    populateMonths();
+    document.getElementById("prevBtn").addEventListener("click", () => changeMonth(-1));
+    document.getElementById("nextBtn").addEventListener("click", () => changeMonth(1));
+    document.getElementById("refreshBtn").addEventListener("click", loadSelectedMonth);
+    monthSel.addEventListener("change", loadSelectedMonth);
+    setToCurrentMonth();
+  }
+
+  function populateMonths() {
+    const thisYear = new Date().getFullYear();
+    for (let y = thisYear - 1; y <= thisYear + 1; y++) {
+      for (let m = 1; m <= 12; m++) {
+        const opt = document.createElement("option");
+        opt.value = `${y}-${String(m).padStart(2, "0")}`;
+        opt.textContent = `${y}년 ${m}월`;
+        monthSel.appendChild(opt);
+      }
+    }
+  }
+
+  function setToCurrentMonth() {
+    const t = new Date();
+    monthSel.value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`;
+    loadSelectedMonth();
+  }
+
+  function changeMonth(delta) {
+    let [y, m] = monthSel.value.split("-").map(Number);
+    m += delta;
+    if (m < 1) { m = 12; y -= 1; }
+    if (m > 12) { m = 1; y += 1; }
+    monthSel.value = `${y}-${String(m).padStart(2, '0')}`;
+    loadSelectedMonth();
+  }
+
+  // ============================
+  //   3) 데이터 불러오기
+  // ============================
+  async function loadSelectedMonth() {
+    const [year, month] = monthSel.value.split("-").map(Number);
+    statusText.textContent = "로딩중...";
+    try {
+      const resp = await fetch(`${BASE_URL}?mode=data&year=${year}&month=${month}`);
+      const json = await resp.json();
+      if (!json.success) throw new Error(json.error || "로드 실패");
+      renderCalendar(year, month, json.data);
+      const now = new Date();
+      statusText.textContent = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} 기준`;
+    } catch (err) {
+      statusText.textContent = "오류발생";
+      console.error(err);
+    }
+  }
+
+  function openForm(headerName, dateStr) {
+    const base = FORM_URLS[headerName];
+    if (!base) return;
+    window.open(`${base}?date=${dateStr}`, "_blank");
+  }
+
+  // ============================
+  //   4) 달력 렌더링
+  // ============================
+  function renderCalendar(year, month, data) {
+    const grid = document.getElementById("calendarGrid");
+    grid.innerHTML = "";
+
+    const weekDays = ["일", "월", "화", "수", "목", "금", "토"];
+    weekDays.forEach((w, idx) => {
+      const div = document.createElement("div");
+      div.className = "day-header" + (idx === 0 ? " sun" : idx === 6 ? " sat" : "");
+      div.textContent = w;
+      grid.appendChild(div);
+    });
+
+    const dataMap = {};
+    data.forEach(item => { dataMap[item.date] = item.status; });
+
+    const firstDay = new Date(year, month - 1, 1).getDay();
+    const lastDate = new Date(year, month, 0).getDate();
+    
+    // 로컬 시간 기준 오늘 날짜 문자열 (YYYY-MM-DD)
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+    const isWide = window.innerWidth >= 768;
+
+    for (let i = 0; i < firstDay; i++) {
+      const emptyCell = document.createElement("div");
+      emptyCell.className = "day-cell empty";
+      grid.appendChild(emptyCell);
+    }
+
+    for (let d = 1; d <= lastDate; d++) {
+      const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const dayOfWeek = new Date(year, month - 1, d).getDay();
+
+      const cell = document.createElement("div");
+      cell.className = "day-cell";
+      if (dayOfWeek === 0) cell.classList.add("sun");
+      if (dayOfWeek === 6) cell.classList.add("sat");
+      if (dateStr === todayStr) cell.classList.add("today");
+
+      const dateTop = document.createElement("div");
+      dateTop.className = "date-top";
+      const numSpan = document.createElement("span");
+      numSpan.className = "date-num";
+      numSpan.textContent = d;
+      dateTop.appendChild(numSpan);
+      cell.appendChild(dateTop);
+
+      const badgesDiv = document.createElement("div");
+      badgesDiv.className = "badges";
+      const statuses = dataMap[dateStr] || [];
+
+      HEADERS.forEach((headerName, idx) => {
+        const badge = document.createElement("span");
+        const val = (statuses[idx] || "").trim();
+        const isDone = (val === "O" || val === "○" || val === "o");
+        
+        badge.className = "badge" + (isDone ? " done" : "");
+        // 스마트폰에서는 첫 글자(위, 건, 생...), 태블릿 가로 화면에서는 전체 이름 표시
+        badge.textContent = isWide ? headerName : headerName[0];
+        badge.onclick = () => openForm(headerName, dateStr);
+        badgesDiv.appendChild(badge);
+      });
+
+      cell.appendChild(badgesDiv);
+      grid.appendChild(cell);
+    }
+  }
+
+  window.onload = init;
+  window.addEventListener("resize", () => {
+    // 화면 회전 시 글자 길이 자동 재조정
+    loadSelectedMonth();
+  });
+</script>
+</body>
+</html>
