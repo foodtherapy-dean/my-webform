@@ -179,6 +179,12 @@
     const targetBtn = document.querySelector(`.tab-btn[data-tab="${savedTab}"]`);
     switchTab(savedTab, targetBtn);
   };
+  // ★ 이 부분을 추가해 주세요 (PWA 단독 앱 설치 활성화)
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js")
+      .then(() => console.log("통합 웹앱 서비스 워커 등록 완료"))
+      .catch(err => console.error("서비스 워커 등록 실패:", err));
+  }
 </script>
 
 </body>
