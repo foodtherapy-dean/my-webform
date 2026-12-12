@@ -1,1 +1,24 @@
+﻿{
+  "name": "Total check",
+  "short_name": "일일달력",
+  "start_url": "/my-webform/total/calendar.html",
+  "display": "standalone",
+  "background_color": "#4CAF50",
+  "theme_color": "#4CAF50",
+  "icons": [
+    {
+      "src": "total_C.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "total_C.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
+
+
+
 
